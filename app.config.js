@@ -54,7 +54,13 @@ export default {
       '@react-native-firebase/app',
       '@react-native-firebase/auth',
       '@react-native-firebase/messaging',
-      ['expo-build-properties', { ios: { useFrameworks: 'static' } }],
+      ['expo-build-properties', { ios: { useFrameworks: 'dynamic' }, android: { kotlinVersion: '2.3.0' } }],
     ],
+    extra: {
+      eas: {
+        projectId: '056d2a3f-b4cc-409f-9270-9513df8c6fb6',
+      },
+    },
+    owner: 'cvillamer31s-team',
   },
 };
