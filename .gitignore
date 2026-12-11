@@ -40,5 +40,6 @@ yarn-error.*
 # /ios
 # /android
 
-# Firebase
-firebase/
+# Firebase (keep local config files out of git; allow placeholder README)
+firebase/*
+!firebase/README.md
