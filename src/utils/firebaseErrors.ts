@@ -20,3 +20,23 @@ export const getAuthErrorMessage = (error: unknown, fallback: string): string =>
   }
   return fallback;
 };
+
+export const getFirestoreErrorMessage = (error: unknown, fallback: string): string => {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = String((error as { code?: string }).code);
+    switch (code) {
+      case 'firestore/permission-denied':
+        return 'You do not have permission to change this to-do.';
+      case 'firestore/unavailable':
+        return 'The server is unreachable. Check your connection and try again.';
+      default:
+        break;
+    }
+  }
+
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  return fallback;
+};

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,96 +11,147 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  useCreateTodo,
+  useDeleteTodo,
+  useTodosQuery,
+  useUpdateTodo,
+} from '../api/todoQueries';
+import { useTheme, type ThemeColors } from '../context/ThemeContext';
 import { signOutUser, type AuthUser } from '../services/authService';
-import { addTodo, deleteTodo, subscribeToTodos, toggleTodo, type Todo } from '../services/todoService';
+import type { Todo } from '../services/todoService';
+import {
+  useFailNextSave,
+  useSetTodoFilter,
+  useTodoFilter,
+  useToggleFailNextSave,
+  type TodoFilter,
+} from '../store/uiStore';
+import { getAuthErrorMessage, getFirestoreErrorMessage } from '../utils/firebaseErrors';
 
 type Props = {
   user: AuthUser;
 };
 
+const FILTERS: { value: TodoFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'active', label: 'Active' },
+  { value: 'completed', label: 'Completed' },
+];
+
 export function HomeScreen({ user }: Props) {
+  const { colors, mode, toggleTheme } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [title, setTitle] = useState('');
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const unsubscribe = subscribeToTodos(
-      user.uid,
-      (nextTodos) => {
-        setTodos(nextTodos);
-        setLoading(false);
-      },
-      (e) => {
-        setError(e.message);
-        setLoading(false);
-      },
-    );
+  const queryClient = useQueryClient();
+  const filter = useTodoFilter();
+  const setFilter = useSetTodoFilter();
+  const failNextSave = useFailNextSave();
+  const toggleFailNextSave = useToggleFailNextSave();
 
-    return unsubscribe;
-  }, [user.uid]);
+  // Server state lives in TanStack Query; the store is not a second copy of it.
+  const todosQuery = useTodosQuery(user.uid);
+  const createTodo = useCreateTodo(user.uid);
+  const updateTodo = useUpdateTodo(user.uid);
+  const deleteTodo = useDeleteTodo(user.uid);
 
-  const handleAdd = async () => {
+  const saving = createTodo.isPending || updateTodo.isPending || deleteTodo.isPending;
+
+  const visibleTodos = useMemo(() => {
+    const todos = todosQuery.data ?? [];
+    if (filter === 'active') return todos.filter((todo) => !todo.completed);
+    if (filter === 'completed') return todos.filter((todo) => todo.completed);
+    return todos;
+  }, [todosQuery.data, filter]);
+
+  const activeError = todosQuery.error ?? createTodo.error ?? updateTodo.error ?? deleteTodo.error;
+  const errorMessage = activeError
+    ? getFirestoreErrorMessage(activeError, 'Something went wrong with the to-do service.')
+    : signOutError;
+
+  const dismissError = () => {
+    createTodo.reset();
+    updateTodo.reset();
+    deleteTodo.reset();
+    setSignOutError(null);
+  };
+
+  const handleAdd = () => {
     const trimmed = title.trim();
     if (!trimmed) return;
 
-    setSaving(true);
-    setError(null);
-    try {
-      await addTodo(user.uid, trimmed);
-      setTitle('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add todo.');
-    } finally {
-      setSaving(false);
-    }
+    setSignOutError(null);
+    // Clear the input only once the write succeeds; a failure keeps the draft.
+    createTodo.mutate({ title: trimmed }, { onSuccess: () => setTitle('') });
   };
 
-  const handleToggle = async (todo: Todo) => {
-    setError(null);
-    try {
-      await toggleTodo(user.uid, todo);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not update todo.');
-    }
+  const handleToggle = (todo: Todo) => {
+    setSignOutError(null);
+    updateTodo.mutate({ id: todo.id, completed: !todo.completed });
   };
 
-  const handleDelete = async (todoId: string) => {
-    setError(null);
-    try {
-      await deleteTodo(user.uid, todoId);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete todo.');
-    }
+  const handleDelete = (todoId: string) => {
+    setSignOutError(null);
+    deleteTodo.mutate({ id: todoId });
   };
 
   const handleSignOut = async () => {
-    setError(null);
+    setSignOutError(null);
     try {
       await signOutUser();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not sign out.');
+      // Drop cached server data so the next user never sees this user's todos.
+      queryClient.clear();
+    } catch (error) {
+      setSignOutError(getAuthErrorMessage(error, 'Could not sign out.'));
     }
   };
 
+  const emptyText =
+    filter === 'all'
+      ? 'No todos yet. Add your first one.'
+      : filter === 'active'
+        ? 'No active todos. Nice work.'
+        : 'No completed todos yet.';
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.container}
+      >
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.title}>My To-Dos</Text>
             <Text style={styles.subtitle}>Signed in as {user.email ?? user.uid}</Text>
+            {saving ? <Text style={styles.savingText}>Saving…</Text> : null}
           </View>
-          <Pressable accessibilityRole="button" onPress={handleSignOut} style={styles.signOutButton}>
-            <Text style={styles.signOutText}>Sign out</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={toggleTheme}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{mode === 'dark' ? 'Light' : 'Dark'}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleSignOut}
+              style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.signOutText}>Sign out</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.composer}>
           <TextInput
             accessibilityLabel="New todo"
             placeholder="Add a todo..."
+            placeholderTextColor={colors.mutedText}
             style={styles.input}
             value={title}
             onChangeText={setTitle}
@@ -111,24 +162,80 @@ export function HomeScreen({ user }: Props) {
             accessibilityRole="button"
             disabled={saving}
             onPress={handleAdd}
-            style={({ pressed }) => [styles.addButton, pressed && styles.pressed, saving && styles.disabled]}
+            style={({ pressed }) => [
+              styles.addButton,
+              pressed && styles.pressed,
+              saving && styles.disabled,
+            ]}
           >
             <Text style={styles.addButtonText}>{saving ? '...' : 'Add'}</Text>
           </Pressable>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.toolbar}>
+          <View style={styles.filters}>
+            {FILTERS.map((option) => {
+              const active = filter === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilter(option.value)}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-        {loading ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: failNextSave }}
+            onPress={toggleFailNextSave}
+            style={[styles.failToggle, failNextSave && styles.failToggleActive]}
+          >
+            <View style={[styles.failDot, failNextSave && styles.failDotActive]} />
+            <Text style={[styles.failText, failNextSave && styles.failTextActive]}>
+              Fail next save
+            </Text>
+          </Pressable>
+        </View>
+
+        {failNextSave ? (
+          <Text style={styles.warning}>
+            Demo armed: the next add, toggle, or delete will be rejected and rolled back.
+          </Text>
+        ) : null}
+
+        {errorMessage ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+            <Pressable accessibilityRole="button" onPress={dismissError} style={styles.dismissButton}>
+              <Text style={styles.dismissText}>Dismiss</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {todosQuery.isLoading ? (
           <View style={styles.centered}>
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.primary} />
           </View>
         ) : (
           <FlatList
-            data={todos}
+            data={visibleTodos}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={todos.length === 0 ? styles.emptyContainer : styles.list}
-            ListEmptyComponent={<Text style={styles.emptyText}>No todos yet. Add your first one.</Text>}
+            refreshing={todosQuery.isRefetching}
+            onRefresh={() => {
+              void todosQuery.refetch();
+            }}
+            contentContainerStyle={
+              visibleTodos.length === 0 ? styles.emptyContainer : styles.list
+            }
+            ListEmptyComponent={<Text style={styles.emptyText}>{emptyText}</Text>}
             renderItem={({ item }) => (
               <View style={styles.todoRow}>
                 <Pressable
@@ -140,9 +247,15 @@ export function HomeScreen({ user }: Props) {
                   <View style={[styles.checkbox, item.completed && styles.checkboxChecked]}>
                     {item.completed ? <Text style={styles.checkmark}>✓</Text> : null}
                   </View>
-                  <Text style={[styles.todoTitle, item.completed && styles.todoTitleDone]}>{item.title}</Text>
+                  <Text style={[styles.todoTitle, item.completed && styles.todoTitleDone]}>
+                    {item.title}
+                  </Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => handleDelete(item.id)} style={styles.deleteButton}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => handleDelete(item.id)}
+                  style={styles.deleteButton}
+                >
                   <Text style={styles.deleteText}>Delete</Text>
                 </Pressable>
               </View>
@@ -150,66 +263,158 @@ export function HomeScreen({ user }: Props) {
           />
         )}
 
-        <Text style={styles.hint}>Data path: users/{user.uid}/todos/{'{todoId}'} (only this signed-in user should have access).</Text>
+        <Text style={styles.hint}>
+          Data path: users/{user.uid}/todos/{'{todoId}'} (only this signed-in user should have
+          access).
+        </Text>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f6f7fb' },
-  container: { flex: 1, padding: 20, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  headerText: { flex: 1 },
-  title: { fontSize: 28, fontWeight: '700', color: '#111827' },
-  subtitle: { marginTop: 4, fontSize: 14, color: '#6b7280' },
-  signOutButton: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#fee2e2' },
-  signOutText: { color: '#b91c1c', fontWeight: '600' },
-  composer: { flexDirection: 'row', gap: 8 },
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    backgroundColor: '#fff',
-  },
-  addButton: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 18, justifyContent: 'center' },
-  addButtonText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  pressed: { opacity: 0.9 },
-  disabled: { opacity: 0.7 },
-  error: { color: '#dc2626', fontSize: 14 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { gap: 8, paddingBottom: 16 },
-  emptyContainer: { flexGrow: 1, justifyContent: 'center' },
-  emptyText: { textAlign: 'center', color: '#6b7280', fontSize: 15 },
-  todoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  todoMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: '#9ca3af',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxChecked: { backgroundColor: '#16a34a', borderColor: '#16a34a' },
-  checkmark: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  todoTitle: { flex: 1, fontSize: 16, color: '#1f2937' },
-  todoTitleDone: { textDecorationLine: 'line-through', color: '#9ca3af' },
-  deleteButton: { paddingHorizontal: 8, paddingVertical: 6 },
-  deleteText: { color: '#dc2626', fontWeight: '500' },
-  hint: { fontSize: 12, color: '#6b7280', textAlign: 'center' },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, padding: 20, gap: 12 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    headerText: { flex: 1 },
+    headerActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
+    title: { fontSize: 28, fontWeight: '700', color: colors.text },
+    subtitle: { marginTop: 4, fontSize: 14, color: colors.mutedText },
+    savingText: { marginTop: 4, fontSize: 13, color: colors.primary },
+    secondaryButton: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    secondaryButtonText: { color: colors.text, fontWeight: '600' },
+    signOutButton: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+      backgroundColor: colors.dangerSurface,
+    },
+    signOutText: { color: colors.danger, fontWeight: '600' },
+    composer: { flexDirection: 'row', gap: 8 },
+    input: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: colors.inputBorder,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 16,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    addButton: {
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      paddingHorizontal: 18,
+      justifyContent: 'center',
+    },
+    addButtonText: { color: colors.onPrimary, fontWeight: '600', fontSize: 16 },
+    toolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      flexWrap: 'wrap',
+    },
+    filters: { flexDirection: 'row', gap: 6 },
+    filterChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    filterText: { fontSize: 13, color: colors.mutedText, fontWeight: '600' },
+    filterTextActive: { color: colors.onPrimary },
+    failToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    failToggleActive: { borderColor: colors.danger, backgroundColor: colors.dangerSurface },
+    failDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.border,
+    },
+    failDotActive: { backgroundColor: colors.danger },
+    failText: { fontSize: 13, color: colors.mutedText, fontWeight: '600' },
+    failTextActive: { color: colors.danger },
+    warning: {
+      fontSize: 13,
+      color: colors.warningText,
+      backgroundColor: colors.warningSurface,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    errorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      backgroundColor: colors.dangerSurface,
+    },
+    errorText: { flex: 1, color: colors.danger, fontSize: 13 },
+    dismissButton: { paddingHorizontal: 8, paddingVertical: 4 },
+    dismissText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
+    pressed: { opacity: 0.9 },
+    disabled: { opacity: 0.7 },
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    list: { gap: 8, paddingBottom: 16 },
+    emptyContainer: { flexGrow: 1, justifyContent: 'center' },
+    emptyText: { textAlign: 'center', color: colors.mutedText, fontSize: 15 },
+    todoRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 10,
+      padding: 12,
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    todoMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.mutedText,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxChecked: { backgroundColor: colors.success, borderColor: colors.success },
+    checkmark: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+    todoTitle: { flex: 1, fontSize: 16, color: colors.text },
+    todoTitleDone: {
+      textDecorationLine: 'line-through',
+      color: colors.mutedText,
+    },
+    deleteButton: { paddingHorizontal: 8, paddingVertical: 6 },
+    deleteText: { color: colors.danger, fontWeight: '500' },
+    hint: { fontSize: 12, color: colors.mutedText, textAlign: 'center' },
+  });

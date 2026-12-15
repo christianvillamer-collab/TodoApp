@@ -1,11 +1,15 @@
-# TodoApp (M06 — Firebase on a Bare Project)
+# TodoApp (Full-Stack To-Do App)
 
-A React Native Todo app built for the training curriculum (M06). It uses a development build (Expo dev client) with React Native Firebase for email/password authentication and per-user Firestore data.
+A React Native Todo app built for the training curriculum. It uses a development build (Expo dev client) with React Native Firebase for email/password authentication and per-user Firestore data, plus TanStack Query, Zustand and React Context for state.
 
 ## What this app includes
 
 - Email/password **sign up**, **sign in**, and **sign out** (Firebase Auth)
 - Per-user todo list stored in Firestore (`users/{uid}/todos/{todoId}`)
+- Optimistic create/toggle/delete with automatic rollback on failure
+- One-shot **Fail next save** switch to demo the rollback path
+- Persisted theme (light/dark) and to-do filter (`all` / `active` / `completed`)
+- Error boundary around the app with a retry fallback
 - Firestore security rules that allow users to read/write only their own todos
 - Dev / Staging / Prod app variants (bundle ID, app name, Firebase config)
 
@@ -15,24 +19,43 @@ A React Native Todo app built for the training curriculum (M06). It uses a devel
 - React 19 / TypeScript
 - `expo-dev-client` (development build; not Expo Go)
 - React Native Firebase: `app`, `auth`, `firestore`, `messaging`
+- `@tanstack/react-query` (server state), `zustand` (client state), `zod` (service-edge validation)
+- `@react-native-async-storage/async-storage` (persistence, wrapped by the service layer)
+- ESLint + typescript-eslint (with an import-boundary rule for Firebase)
 - EAS Build profiles (`development`, `staging`, `production`)
 
 ## Project structure
 
 ```text
 .
-├── App.tsx
+├── App.tsx                # Providers: QueryClient, Theme, AuthSession, ErrorBoundary
 ├── app.config.js          # Expo config + APP_VARIANT (dev/staging/prod)
 ├── eas.json               # EAS build profiles
+├── eslint.config.mjs      # Lint rules, including the Firebase import boundary
 ├── firestore.rules        # Firestore security rules (publish to Firebase Console)
 ├── firebase/              # LOCAL ONLY (gitignored) - Firebase config files
 ├── src/
-│   ├── components/        # UI screens (SignIn, SignUp, Home)
+│   ├── api/               # TanStack Query hooks (todos: query + optimistic mutations)
+│   ├── components/        # UI screens + ErrorBoundary
+│   ├── context/           # AuthSessionContext + ThemeContext
 │   ├── navigation/        # Auth gate / routing (RootNavigator)
-│   ├── services/          # Firebase/Auth/Firestore service wrappers
+│   ├── services/          # Firebase/Auth/Firestore/storage wrappers + Zod schemas
+│   ├── store/             # Zustand client state (filter, fail-next-save switch)
 │   └── utils/             # Shared helpers (error mapping)
 └── assets/
 ```
+
+## State architecture
+
+State has exactly three homes:
+
+| Home | Owns | Examples |
+|---|---|---|
+| Zustand | Client state | to-do filter, one-shot fail switch (persisted filter) |
+| React Context | App-wide session/settings | auth session, light/dark theme |
+| TanStack Query | Server state | Firestore todo cache, mutations, retries, invalidation |
+
+No screen or store imports Firebase. Only `src/services/**` may, and `npm run lint` fails the build if that boundary is crossed. AsyncStorage has the same rule: use `src/services/storage.ts`.
 
 ## Prerequisites
 
@@ -171,6 +194,30 @@ users/{uid}/todos/{todoId}
 ```
 
 The app reads/writes only the signed-in user's `users/{uid}/todos` collection.
+
+## Quality checks
+
+```bash
+npm run lint       # ESLint, including the Firebase import boundary
+npm run typecheck  # tsc --noEmit
+```
+
+To prove the boundary rule works, temporarily add this to a file outside `src/services/`
+(for example `App.tsx` or `src/store/uiStore.ts`):
+
+```ts
+import { getFirestore } from '@react-native-firebase/firestore';
+```
+
+`npm run lint` must fail with a `no-restricted-imports` error. Remove the import and lint passes again.
+
+## Demo the optimistic rollback
+
+1. Sign in and load the list.
+2. Arm **Fail next save** in the toolbar.
+3. Add a todo, or toggle/delete one.
+4. The list updates immediately (optimistic), then the item snaps back after the forced failure.
+5. A red error banner shows the simulated failure. The switch disarms itself so the next action succeeds.
 
 ## Troubleshooting
 
