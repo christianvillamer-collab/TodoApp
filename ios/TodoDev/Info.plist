@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TodoApp</string>
+	<string>Todo Dev</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,13 +27,20 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.cvillamer31.TodoApp</string>
+				<string>todoapp-dev</string>
+				<string>com.cvillamer13.todoapp.dev</string>
 			</array>
 		</dict>
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>exp+todoapp</string>
+				<string>app-1-386546984871-ios-9d38923ce40effb327b882</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>exp+todo-app-cvillamer13</string>
 			</array>
 		</dict>
 	</array>
@@ -100,7 +107,7 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIUserInterfaceStyle</key>
-	<string>Light</string>
+	<string>Automatic</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

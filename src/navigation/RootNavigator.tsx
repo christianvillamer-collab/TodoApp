@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, SafeAreaView, StyleSheet } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { HomeScreen } from '../components/HomeScreen';
 import { SignInScreen } from '../components/SignInScreen';
@@ -11,43 +12,35 @@ type AuthScreen = 'sign-in' | 'sign-up';
 
 export function RootNavigator() {
   const { user, initializing } = useAuthSession();
-  const { mode, colors } = useTheme();
+  const { mode, isDark } = useTheme();
   const [authScreen, setAuthScreen] = useState<AuthScreen>('sign-in');
 
   if (initializing) {
     return (
-      <SafeAreaView style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
+      <SafeAreaView className="flex-1 items-center justify-center bg-slate-100 dark:bg-slate-950">
         <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={isDark ? '#60a5fa' : '#2563eb'} />
       </SafeAreaView>
     );
   }
 
   if (!user) {
     return (
-      <>
-        <StatusBar style="dark" />
+      <View className="flex-1 bg-slate-100 dark:bg-slate-950">
+        <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
         {authScreen === 'sign-in' ? (
           <SignInScreen onGoToSignUp={() => setAuthScreen('sign-up')} />
         ) : (
           <SignUpScreen onGoToSignIn={() => setAuthScreen('sign-in')} />
         )}
-      </>
+      </View>
     );
   }
 
   return (
-    <>
+    <View className="flex-1 bg-slate-100 dark:bg-slate-950">
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <HomeScreen user={user} />
-    </>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

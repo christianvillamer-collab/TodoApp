@@ -4,11 +4,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
 import { signIn } from '../services/authService';
 import { getAuthErrorMessage } from '../utils/firebaseErrors';
 
@@ -17,6 +17,7 @@ type Props = {
 };
 
 export function SignInScreen({ onGoToSignUp }: Props) {
+  const { isDark } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -40,10 +41,15 @@ export function SignInScreen({ onGoToSignUp }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Sign in</Text>
-        <Text style={styles.subtitle}>Use your TodoApp account.</Text>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      className="flex-1 justify-center bg-slate-100 px-6 dark:bg-slate-950"
+    >
+      <View className="gap-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <Text className="text-3xl font-bold text-slate-900 dark:text-slate-50">Sign in</Text>
+        <Text className="mb-2 text-base text-slate-500 dark:text-slate-400">
+          Use your TodoApp account.
+        </Text>
 
         <TextInput
           accessibilityLabel="Email"
@@ -51,67 +57,38 @@ export function SignInScreen({ onGoToSignUp }: Props) {
           autoCorrect={false}
           keyboardType="email-address"
           placeholder="Email"
-          style={styles.input}
+          placeholderTextColor={isDark ? '#94a3b8' : '#9ca3af'}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           value={email}
           onChangeText={setEmail}
         />
         <TextInput
           accessibilityLabel="Password"
           placeholder="Password"
+          placeholderTextColor={isDark ? '#94a3b8' : '#9ca3af'}
           secureTextEntry
-          style={styles.input}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           value={password}
           onChangeText={setPassword}
         />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text className="text-sm text-red-600 dark:text-red-400">{error}</Text> : null}
 
         <Pressable
           accessibilityRole="button"
           disabled={loading}
           onPress={handleSignIn}
-          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, loading && styles.buttonDisabled]}
+          className={`mt-1 items-center rounded-xl py-3.5 ${loading ? 'bg-blue-400' : 'bg-blue-600 active:bg-blue-700'}`}
         >
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign in</Text>}
+          {loading ? <ActivityIndicator color="#fff" /> : <Text className="text-base font-semibold text-white">Sign in</Text>}
         </Pressable>
 
-        <Pressable accessibilityRole="button" onPress={onGoToSignUp} style={styles.linkButton}>
-          <Text style={styles.linkText}>Need an account? Sign up</Text>
+        <Pressable accessibilityRole="button" onPress={onGoToSignUp} className="items-center py-2">
+          <Text className="text-sm font-medium text-blue-600 dark:text-blue-400">
+            Need an account? Sign up
+          </Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f6f7fb', justifyContent: 'center', padding: 24 },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 24,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  title: { fontSize: 28, fontWeight: '700', color: '#1f2937' },
-  subtitle: { fontSize: 15, color: '#6b7280', marginBottom: 8 },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    backgroundColor: '#fff',
-  },
-  button: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
-  buttonPressed: { opacity: 0.9 },
-  buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  linkButton: { alignItems: 'center', paddingVertical: 8 },
-  linkText: { color: '#2563eb', fontSize: 15 },
-  error: { color: '#dc2626', fontSize: 14 },
-});

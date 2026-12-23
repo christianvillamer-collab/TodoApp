@@ -5,12 +5,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useCreateTodo,
@@ -18,7 +17,7 @@ import {
   useTodosQuery,
   useUpdateTodo,
 } from '../api/todoQueries';
-import { useTheme, type ThemeColors } from '../context/ThemeContext';
+import { useTheme } from '../context/ThemeContext';
 import { signOutUser, type AuthUser } from '../services/authService';
 import type { Todo } from '../services/todoService';
 import {
@@ -41,9 +40,7 @@ const FILTERS: { value: TodoFilter; label: string }[] = [
 ];
 
 export function HomeScreen({ user }: Props) {
-  const { colors, mode, toggleTheme } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
+  const { isDark, mode, toggleTheme } = useTheme();
   const [title, setTitle] = useState('');
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
@@ -118,41 +115,47 @@ export function HomeScreen({ user }: Props) {
         : 'No completed todos yet.';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-950">
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
+        className="flex-1 gap-3 px-5 py-4"
       >
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.title}>My To-Dos</Text>
-            <Text style={styles.subtitle}>Signed in as {user.email ?? user.uid}</Text>
-            {saving ? <Text style={styles.savingText}>Saving…</Text> : null}
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="flex-1">
+            <Text className="text-3xl font-bold text-slate-900 dark:text-slate-50">My To-Dos</Text>
+            <Text className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Signed in as {user.email ?? user.uid}
+            </Text>
+            {saving ? <Text className="mt-1 text-xs font-medium text-blue-600 dark:text-blue-400">Saving…</Text> : null}
           </View>
-          <View style={styles.headerActions}>
+          <View className="flex-row flex-wrap justify-end gap-2">
             <Pressable
               accessibilityRole="button"
               onPress={toggleTheme}
-              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-800"
+              style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
             >
-              <Text style={styles.secondaryButtonText}>{mode === 'dark' ? 'Light' : 'Dark'}</Text>
+              <Text className="font-semibold text-slate-800 dark:text-slate-100">
+                {mode === 'dark' ? 'Light' : 'Dark'}
+              </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={handleSignOut}
-              style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+              className="rounded-lg bg-red-100 px-3 py-2 dark:bg-red-950"
+              style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
             >
-              <Text style={styles.signOutText}>Sign out</Text>
+              <Text className="font-semibold text-red-600 dark:text-red-400">Sign out</Text>
             </Pressable>
           </View>
         </View>
 
-        <View style={styles.composer}>
+        <View className="flex-row gap-2">
           <TextInput
             accessibilityLabel="New todo"
             placeholder="Add a todo..."
-            placeholderTextColor={colors.mutedText}
-            style={styles.input}
+            placeholderTextColor={isDark ? '#94a3b8' : '#9ca3af'}
+            className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             value={title}
             onChangeText={setTitle}
             onSubmitEditing={handleAdd}
@@ -162,18 +165,15 @@ export function HomeScreen({ user }: Props) {
             accessibilityRole="button"
             disabled={saving}
             onPress={handleAdd}
-            style={({ pressed }) => [
-              styles.addButton,
-              pressed && styles.pressed,
-              saving && styles.disabled,
-            ]}
+            className={`justify-center rounded-xl px-5 ${saving ? 'bg-blue-400' : 'bg-blue-600'}`}
+            style={({ pressed }) => (pressed && !saving ? { opacity: 0.9 } : undefined)}
           >
-            <Text style={styles.addButtonText}>{saving ? '...' : 'Add'}</Text>
+            <Text className="text-base font-semibold text-white">{saving ? '...' : 'Add'}</Text>
           </Pressable>
         </View>
 
-        <View style={styles.toolbar}>
-          <View style={styles.filters}>
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <View className="flex-row gap-1.5">
             {FILTERS.map((option) => {
               const active = filter === option.value;
               return (
@@ -182,9 +182,17 @@ export function HomeScreen({ user }: Props) {
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   onPress={() => setFilter(option.value)}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  className={`rounded-full border px-3 py-1.5 ${
+                    active
+                      ? 'border-blue-600 bg-blue-600'
+                      : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800'
+                  }`}
                 >
-                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                  <Text
+                    className={`text-xs font-semibold ${
+                      active ? 'text-white' : 'text-slate-500 dark:text-slate-300'
+                    }`}
+                  >
                     {option.label}
                   </Text>
                 </Pressable>
@@ -196,33 +204,43 @@ export function HomeScreen({ user }: Props) {
             accessibilityRole="switch"
             accessibilityState={{ checked: failNextSave }}
             onPress={toggleFailNextSave}
-            style={[styles.failToggle, failNextSave && styles.failToggleActive]}
+            className={`flex-row items-center gap-2 rounded-lg border px-3 py-1.5 ${
+              failNextSave
+                ? 'border-red-400 bg-red-100 dark:border-red-700 dark:bg-red-950'
+                : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800'
+            }`}
           >
-            <View style={[styles.failDot, failNextSave && styles.failDotActive]} />
-            <Text style={[styles.failText, failNextSave && styles.failTextActive]}>
+            <View
+              className={`h-2.5 w-2.5 rounded-full ${failNextSave ? 'bg-red-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+            />
+            <Text
+              className={`text-xs font-semibold ${
+                failNextSave ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-300'
+              }`}
+            >
               Fail next save
             </Text>
           </Pressable>
         </View>
 
         {failNextSave ? (
-          <Text style={styles.warning}>
+          <Text className="rounded-lg bg-amber-100 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
             Demo armed: the next add, toggle, or delete will be rejected and rolled back.
           </Text>
         ) : null}
 
         {errorMessage ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{errorMessage}</Text>
-            <Pressable accessibilityRole="button" onPress={dismissError} style={styles.dismissButton}>
-              <Text style={styles.dismissText}>Dismiss</Text>
+          <View className="flex-row items-center gap-2 rounded-lg bg-red-100 px-3 py-2 dark:bg-red-950">
+            <Text className="flex-1 text-xs text-red-700 dark:text-red-300">{errorMessage}</Text>
+            <Pressable accessibilityRole="button" onPress={dismissError} className="px-2 py-1">
+              <Text className="text-xs font-bold text-red-700 dark:text-red-300">Dismiss</Text>
             </Pressable>
           </View>
         ) : null}
 
         {todosQuery.isLoading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator color={colors.primary} />
+          <View className="flex-1 items-center justify-center">
+            <ActivityIndicator color={isDark ? '#60a5fa' : '#2563eb'} />
           </View>
         ) : (
           <FlatList
@@ -232,38 +250,51 @@ export function HomeScreen({ user }: Props) {
             onRefresh={() => {
               void todosQuery.refetch();
             }}
-            contentContainerStyle={
-              visibleTodos.length === 0 ? styles.emptyContainer : styles.list
+            contentContainerStyle={visibleTodos.length === 0 ? { flexGrow: 1, justifyContent: 'center' } : { gap: 8, paddingBottom: 16 }}
+            ListEmptyComponent={
+              <Text className="text-center text-base text-slate-500 dark:text-slate-400">{emptyText}</Text>
             }
-            ListEmptyComponent={<Text style={styles.emptyText}>{emptyText}</Text>}
             renderItem={({ item }) => (
-              <View style={styles.todoRow}>
+              <View className="flex-row items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: item.completed }}
                   onPress={() => handleToggle(item)}
-                  style={styles.todoMain}
+                  className="flex-1 flex-row items-center gap-3"
                 >
-                  <View style={[styles.checkbox, item.completed && styles.checkboxChecked]}>
-                    {item.completed ? <Text style={styles.checkmark}>✓</Text> : null}
+                  <View
+                    className={`h-6 w-6 items-center justify-center rounded-md border-2 ${
+                      item.completed
+                        ? 'border-green-500 bg-green-500'
+                        : 'border-slate-400 dark:border-slate-500'
+                    }`}
+                  >
+                    {item.completed ? <Text className="text-xs font-bold text-white">✓</Text> : null}
                   </View>
-                  <Text style={[styles.todoTitle, item.completed && styles.todoTitleDone]}>
+                  <Text
+                    className={`flex-1 text-base ${
+                      item.completed
+                        ? 'text-slate-400 line-through dark:text-slate-500'
+                        : 'text-slate-900 dark:text-slate-100'
+                    }`}
+                  >
                     {item.title}
                   </Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => handleDelete(item.id)}
-                  style={styles.deleteButton}
+                  className="px-2 py-1.5"
+                  style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
                 >
-                  <Text style={styles.deleteText}>Delete</Text>
+                  <Text className="font-medium text-red-600 dark:text-red-400">Delete</Text>
                 </Pressable>
               </View>
             )}
           />
         )}
 
-        <Text style={styles.hint}>
+        <Text className="text-center text-xs text-slate-500 dark:text-slate-400">
           Data path: users/{user.uid}/todos/{'{todoId}'} (only this signed-in user should have
           access).
         </Text>
@@ -271,150 +302,3 @@ export function HomeScreen({ user }: Props) {
     </SafeAreaView>
   );
 }
-
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: colors.background },
-    container: { flex: 1, padding: 20, gap: 12 },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: 12,
-    },
-    headerText: { flex: 1 },
-    headerActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
-    title: { fontSize: 28, fontWeight: '700', color: colors.text },
-    subtitle: { marginTop: 4, fontSize: 14, color: colors.mutedText },
-    savingText: { marginTop: 4, fontSize: 13, color: colors.primary },
-    secondaryButton: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-    },
-    secondaryButtonText: { color: colors.text, fontWeight: '600' },
-    signOutButton: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 8,
-      backgroundColor: colors.dangerSurface,
-    },
-    signOutText: { color: colors.danger, fontWeight: '600' },
-    composer: { flexDirection: 'row', gap: 8 },
-    input: {
-      flex: 1,
-      borderWidth: 1,
-      borderColor: colors.inputBorder,
-      borderRadius: 10,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      fontSize: 16,
-      color: colors.text,
-      backgroundColor: colors.surface,
-    },
-    addButton: {
-      backgroundColor: colors.primary,
-      borderRadius: 10,
-      paddingHorizontal: 18,
-      justifyContent: 'center',
-    },
-    addButtonText: { color: colors.onPrimary, fontWeight: '600', fontSize: 16 },
-    toolbar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      flexWrap: 'wrap',
-    },
-    filters: { flexDirection: 'row', gap: 6 },
-    filterChip: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-    },
-    filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    filterText: { fontSize: 13, color: colors.mutedText, fontWeight: '600' },
-    filterTextActive: { color: colors.onPrimary },
-    failToggle: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    failToggleActive: { borderColor: colors.danger, backgroundColor: colors.dangerSurface },
-    failDot: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-      backgroundColor: colors.border,
-    },
-    failDotActive: { backgroundColor: colors.danger },
-    failText: { fontSize: 13, color: colors.mutedText, fontWeight: '600' },
-    failTextActive: { color: colors.danger },
-    warning: {
-      fontSize: 13,
-      color: colors.warningText,
-      backgroundColor: colors.warningSurface,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-    },
-    errorBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      backgroundColor: colors.dangerSurface,
-    },
-    errorText: { flex: 1, color: colors.danger, fontSize: 13 },
-    dismissButton: { paddingHorizontal: 8, paddingVertical: 4 },
-    dismissText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
-    pressed: { opacity: 0.9 },
-    disabled: { opacity: 0.7 },
-    centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    list: { gap: 8, paddingBottom: 16 },
-    emptyContainer: { flexGrow: 1, justifyContent: 'center' },
-    emptyText: { textAlign: 'center', color: colors.mutedText, fontSize: 15 },
-    todoRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderRadius: 10,
-      padding: 12,
-      gap: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    todoMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-    checkbox: {
-      width: 22,
-      height: 22,
-      borderRadius: 6,
-      borderWidth: 2,
-      borderColor: colors.mutedText,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    checkboxChecked: { backgroundColor: colors.success, borderColor: colors.success },
-    checkmark: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
-    todoTitle: { flex: 1, fontSize: 16, color: colors.text },
-    todoTitleDone: {
-      textDecorationLine: 'line-through',
-      color: colors.mutedText,
-    },
-    deleteButton: { paddingHorizontal: 8, paddingVertical: 6 },
-    deleteText: { color: colors.danger, fontWeight: '500' },
-    hint: { fontSize: 12, color: colors.mutedText, textAlign: 'center' },
-  });

@@ -2,6 +2,9 @@
   "expo.jsEngine": "hermes",
   "EX_DEV_CLIENT_NETWORK_INSPECTOR": "true",
   "expo.inlineModules.watchedDirectories": "[]",
-  "expo.inlineModules.xcodeProjectTargets": "{\"mainTarget\":\"TodoApp\",\"targets\":[]}",
-  "ios.useFrameworks": "dynamic"
+  "expo.inlineModules.xcodeProjectTargets": "{\"mainTarget\":\"TodoDev\",\"targets\":[]}",
+  "ios.useFrameworks": "dynamic",
+  "ios.forceStaticLinking": "[]",
+  "apple.privacyManifestAggregationEnabled": "true",
+  "EXPO_USE_PRECOMPILED_MODULES": "true"
 }

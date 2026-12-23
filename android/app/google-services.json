@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "386546984871",
+    "project_id": "todo-app-cvillamer13",
+    "storage_bucket": "todo-app-cvillamer13.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:386546984871:android:8bf59fcaf9c61aa927b882",
+        "android_client_info": {
+          "package_name": "com.cvillamer13.todoapp.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDvnQ2ogsQn04wQkKJOZG-hLlswTwu8LVw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

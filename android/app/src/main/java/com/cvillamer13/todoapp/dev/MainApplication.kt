@@ -1,4 +1,4 @@
-package com.cvillamer31.TodoApp
+package com.cvillamer13.todoapp.dev
 
 import android.app.Application
 import android.content.res.Configuration
